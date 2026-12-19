@@ -10,52 +10,81 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-permissions:
-  contents: read
+permissions: {}
 
 defaults:
   run:
     shell: bash
 
 jobs:
+  plan:
+    name: Plan
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - name: Check the tag is on main and passed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "the tag $TAG is not vMAJOR.MINOR.PATCH"; exit 1; }
+          status=$(gh api "repos/$REPOSITORY/compare/$COMMIT...main" --jq .status)
+          [[ "$status" == ahead || "$status" == identical ]] || { echo "$TAG is not on main ($status)"; exit 1; }
+          ci=$(gh api "repos/$REPOSITORY/commits/$COMMIT/check-runs?check_name=CI%20Result" --jq '[.check_runs[].conclusion] | first // "none"')
+          [[ "$ci" == success ]] || { echo "CI on $COMMIT is not green ($ci)"; exit 1; }
+
   build:
+    name: Build (${{ matrix.artifact }})
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result == 'success' || github.event_name == 'workflow_dispatch') }}
     strategy:
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-26.04
             target: bun-linux-x64
             artifact: nooon-linux-x64
-          - os: ubuntu-latest
+          - os: ubuntu-26.04
             target: bun-linux-arm64
             artifact: nooon-linux-arm64
-          - os: macos-latest
+          - os: macos-26
             target: bun-darwin-x64
             artifact: nooon-darwin-x64
-          - os: macos-latest
+          - os: macos-26
             target: bun-darwin-arm64
             artifact: nooon-darwin-arm64
 
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          bun-version: latest
-          no-cache: true
+          version: 2026.12.9
+          cache: false
 
       - name: Install dependencies
-        run: bun install
+        run: bun ci --ignore-scripts
 
       - name: Build binary
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+          TARGET: ${{ matrix.target }}
         run: |
           bun build --compile src/index.ts \
-            --outfile ${{ matrix.artifact }} \
-            --target ${{ matrix.target }} \
+            --outfile "$ARTIFACT" \
+            --target "$TARGET" \
             --define "PKG_VERSION='$(jq -r .version package.json)'"
 
       - name: Upload artifact
@@ -63,15 +92,17 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.artifact }}
+          if-no-files-found: error
 
   release:
+    name: Release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    if: ${{ startsWith(github.ref, 'refs/tags/') }}
     permissions:
       contents: write
       id-token: write
       attestations: write
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
 
     steps:
