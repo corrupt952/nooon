@@ -6,12 +6,7 @@ import type {
 import type { SlimBlock } from "./block";
 
 export type PropertyValue =
-  | string
-  | number
-  | boolean
-  | null
-  | string[]
-  | PropertyValue[];
+  string | number | boolean | null | string[] | PropertyValue[];
 
 export interface SlimPage {
   id: string;
