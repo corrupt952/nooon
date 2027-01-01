@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: 2026.12.17
+          version: 2026.12.18
       - run: bun ci --ignore-scripts
       - run: bun run lint
 
@@ -42,7 +42,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: 2026.12.17
+          version: 2026.12.18
       - run: bun ci --ignore-scripts
       - run: bun run build
 
@@ -56,7 +56,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: 2026.12.17
+          version: 2026.12.18
       - run: bun ci --ignore-scripts
       - run: bun test
 
